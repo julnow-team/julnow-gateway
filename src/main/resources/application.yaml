@@ -1,0 +1,53 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: gateway
+
+  cloud:
+    gateway:
+      server:
+        webmvc:
+          routes:
+            # Admin web
+            - id: auth-admin
+              uri: ${AUTH_SERVICE_URL:http://localhost:8081}
+              predicates:
+                - Path=/api/admin/auth/**,/api/admin/users/**,/api/admin/me
+            - id: listing-admin
+              uri: ${LISTING_SERVICE_URL:http://localhost:8082}
+              predicates:
+                - Path=/api/admin/listings/**
+            - id: booking-admin
+              uri: ${BOOKING_SERVICE_URL:http://localhost:8083}
+              predicates:
+                - Path=/api/admin/bookings/**
+            # Owner subscriptions and PayWay callback
+            - id: auth-payment
+              uri: ${AUTH_SERVICE_URL:http://localhost:8081}
+              predicates:
+                - Path=/api/subscriptions/**,/api/payments/payway/callback
+            # Mobile app
+            - id: auth
+              uri: ${AUTH_SERVICE_URL:http://localhost:8081}
+              predicates:
+                - Path=/api/auth/**
+            - id: listing
+              uri: ${LISTING_SERVICE_URL:http://localhost:8082}
+              predicates:
+                - Path=/api/listings/**,/api/categories/**
+            - id: booking
+              uri: ${BOOKING_SERVICE_URL:http://localhost:8083}
+              predicates:
+                - Path=/api/bookings/**
+
+julnow:
+  cors:
+    allowed-origins: ${CORS_ORIGINS:http://localhost:5173}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
