@@ -8,12 +8,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-
-import javax.crypto.spec.SecretKeySpec;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,15 +19,10 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
-import org.springframework.security.oauth2.jwt.JwsHeader;
-import org.springframework.security.oauth2.jwt.JwtClaimsSet;
-import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
-import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
-import com.nimbusds.jose.jwk.source.ImmutableSecret;
+import com.julnow.gateway.TestTokens;
 
 // Requests that pass the check reach the route and get 503, because no service runs in tests
 @SpringBootTest
@@ -186,19 +178,7 @@ class SecurityConfigTest {
         assertThrows(IllegalStateException.class, () -> new JwtConfig().jwtDecoder("too-short"));
     }
 
-    // Same claims as auth-service JwtService. Valid for 60 minutes from issuedAt
     private String token(String key, String issuer, String role, Instant issuedAt) {
-        SecretKeySpec secretKey = new SecretKeySpec(key.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
-        NimbusJwtEncoder encoder = new NimbusJwtEncoder(new ImmutableSecret<>(secretKey));
-        JwtClaimsSet.Builder claims = JwtClaimsSet.builder()
-                .issuer(issuer)
-                .subject("1")
-                .issuedAt(issuedAt)
-                .expiresAt(issuedAt.plus(Duration.ofMinutes(60)));
-        if (role != null) {
-            claims.claim("role", role);
-        }
-        JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
-        return encoder.encode(JwtEncoderParameters.from(header, claims.build())).getTokenValue();
+        return TestTokens.sign(key, TestTokens.claims(issuer, "1", role, issuedAt).build());
     }
 }
