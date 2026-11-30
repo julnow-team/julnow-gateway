@@ -1,7 +1,7 @@
 # julnow-gateway
 JulNow API Gateway (Spring Cloud Gateway). Single entry for the mobile app and the admin web.
 
-Port 8080. It routes `/api/...` to auth (8081), listing (8082) and booking (8083).
+Port 8090. It routes `/api/...` to auth (8081), listing (8082) and booking (8083).
 The routes are in `src/main/resources/application.yaml`. JWT check is added in T19.
 
 ## Run
@@ -12,7 +12,7 @@ Start the services you need first, then:
 .\gradlew.bat bootRun
 ```
 
-Check: http://localhost:8080/actuator/health shows `UP`.
+Check: http://localhost:8090/actuator/health shows `UP`.
 
 ## Settings (all optional in dev)
 
