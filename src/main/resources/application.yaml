@@ -43,6 +43,9 @@ spring:
                 - Path=/api/bookings/**
 
 julnow:
+  jwt:
+    # Same value as auth-service. No default, the gateway does not start without it (dev profile has its own)
+    secret: ${JWT_SECRET}
   cors:
     allowed-origins: ${CORS_ORIGINS:http://localhost:5173}
 

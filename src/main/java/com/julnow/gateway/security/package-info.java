@@ -1,2 +1,2 @@
-// JWT check (T19) and the X-User-Id / X-User-Role headers.
+// X-User-* headers for the services. The JWT check itself is in config/SecurityConfig and JwtConfig.
 package com.julnow.gateway.security;
