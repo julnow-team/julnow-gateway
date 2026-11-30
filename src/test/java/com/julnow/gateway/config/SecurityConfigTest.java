@@ -1,0 +1,204 @@
+package com.julnow.gateway.config;
+
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+
+import javax.crypto.spec.SecretKeySpec;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
+import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+
+import com.nimbusds.jose.jwk.source.ImmutableSecret;
+
+// Requests that pass the check reach the route and get 503, because no service runs in tests
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class SecurityConfigTest {
+
+    private static final String ADMIN_ORIGIN = "http://localhost:5173";
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Value("${julnow.jwt.secret}")
+    private String secret;
+
+    @Test
+    void loginPathsAreOpen() throws Exception {
+        for (String path : List.of("/api/admin/auth/login", "/api/admin/auth/mfa", "/api/admin/auth/mfa/resend")) {
+            mockMvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                    .andExpect(status().isServiceUnavailable());
+        }
+    }
+
+    @Test
+    void expiredTokenIsIgnoredOnAdminLogin() throws Exception {
+        String token = token(secret, "julnow-auth", "ADMIN", Instant.now().minus(Duration.ofHours(2)));
+
+        mockMvc.perform(post("/api/admin/auth/login").header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isServiceUnavailable());
+    }
+
+    @Test
+    void expiredTokenIsIgnoredOnMobileLogin() throws Exception {
+        String token = token(secret, "julnow-auth", "TENANT", Instant.now().minus(Duration.ofHours(2)));
+
+        mockMvc.perform(post("/api/auth/login").header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isServiceUnavailable());
+    }
+
+    @Test
+    void healthIsOpen() throws Exception {
+        mockMvc.perform(get("/actuator/health"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void otherAdminAuthPathNeedsToken() throws Exception {
+        mockMvc.perform(post("/api/admin/auth/logout"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void adminPathWithoutTokenIs401() throws Exception {
+        mockMvc.perform(get("/api/admin/me"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
+                .andExpect(jsonPath("$.detail").exists());
+    }
+
+    @Test
+    void badSignatureIs401() throws Exception {
+        String token = token("another-secret-that-is-also-32-bytes-long", "julnow-auth", "ADMIN", Instant.now());
+
+        mockMvc.perform(get("/api/admin/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+    }
+
+    @Test
+    void expiredTokenIs401() throws Exception {
+        String token = token(secret, "julnow-auth", "ADMIN", Instant.now().minus(Duration.ofHours(2)));
+
+        mockMvc.perform(get("/api/admin/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+    }
+
+    @Test
+    void wrongIssuerIs401() throws Exception {
+        String token = token(secret, "someone-else", "ADMIN", Instant.now());
+
+        mockMvc.perform(get("/api/admin/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+    }
+
+    @Test
+    void nonAdminTokenIs403() throws Exception {
+        String token = token(secret, "julnow-auth", "TENANT", Instant.now());
+
+        mockMvc.perform(get("/api/admin/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+
+    @Test
+    void tokenWithoutRoleIs403() throws Exception {
+        String token = token(secret, "julnow-auth", null, Instant.now());
+
+        mockMvc.perform(get("/api/admin/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void adminTokenPasses() throws Exception {
+        String token = token(secret, "julnow-auth", "ADMIN", Instant.now());
+
+        mockMvc.perform(get("/api/admin/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isServiceUnavailable());
+    }
+
+    @Test
+    void mobilePathWithoutTokenPasses() throws Exception {
+        mockMvc.perform(get("/api/listings"))
+                .andExpect(status().isServiceUnavailable());
+    }
+
+    @Test
+    void mobilePathWithValidTokenPasses() throws Exception {
+        String token = token(secret, "julnow-auth", "TENANT", Instant.now());
+
+        mockMvc.perform(get("/api/listings").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isServiceUnavailable());
+    }
+
+    @Test
+    void mobilePathWithBadTokenIs401() throws Exception {
+        mockMvc.perform(get("/api/listings").header(HttpHeaders.AUTHORIZATION, "Bearer not-a-real-token"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+    }
+
+    @Test
+    void preflightIsNotBlocked() throws Exception {
+        mockMvc.perform(options("/api/admin/me")
+                        .header(HttpHeaders.ORIGIN, ADMIN_ORIGIN)
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "GET")
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "Authorization"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, ADMIN_ORIGIN));
+    }
+
+    @Test
+    void retryAfterIsExposed() throws Exception {
+        mockMvc.perform(post("/api/admin/auth/mfa/resend").header(HttpHeaders.ORIGIN, ADMIN_ORIGIN))
+                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS, "Retry-After"));
+    }
+
+    @Test
+    void shortSecretIsRejected() {
+        assertThrows(IllegalStateException.class, () -> new JwtConfig().jwtDecoder("too-short"));
+    }
+
+    // Same claims as auth-service JwtService. Valid for 60 minutes from issuedAt
+    private String token(String key, String issuer, String role, Instant issuedAt) {
+        SecretKeySpec secretKey = new SecretKeySpec(key.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
+        NimbusJwtEncoder encoder = new NimbusJwtEncoder(new ImmutableSecret<>(secretKey));
+        JwtClaimsSet.Builder claims = JwtClaimsSet.builder()
+                .issuer(issuer)
+                .subject("1")
+                .issuedAt(issuedAt)
+                .expiresAt(issuedAt.plus(Duration.ofMinutes(60)));
+        if (role != null) {
+            claims.claim("role", role);
+        }
+        JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
+        return encoder.encode(JwtEncoderParameters.from(header, claims.build())).getTokenValue();
+    }
+}

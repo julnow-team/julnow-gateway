@@ -1,0 +1,8 @@
+julnow:
+  jwt:
+    secret: test-only-jwt-secret-for-gradle-tests-01
+
+# Nothing listens here, so a request that passes the security check gets the 503 from the gateway
+AUTH_SERVICE_URL: http://localhost:9
+LISTING_SERVICE_URL: http://localhost:9
+BOOKING_SERVICE_URL: http://localhost:9
