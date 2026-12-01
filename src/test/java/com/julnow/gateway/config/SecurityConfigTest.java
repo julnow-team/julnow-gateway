@@ -158,6 +158,28 @@ class SecurityConfigTest {
     }
 
     @Test
+    void categoriesIgnoreExpiredToken() throws Exception {
+        String token = token(secret, "julnow-auth", "TENANT", Instant.now().minus(Duration.ofHours(2)));
+
+        mockMvc.perform(get("/api/categories").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isServiceUnavailable());
+    }
+
+    @Test
+    void categoriesIgnoreBadToken() throws Exception {
+        mockMvc.perform(get("/api/categories").header(HttpHeaders.AUTHORIZATION, "Bearer not-a-real-token"))
+                .andExpect(status().isServiceUnavailable());
+    }
+
+    @Test
+    void onlyExactCategoriesPathIsPublic() throws Exception {
+        for (String path : List.of("/api/categories/1", "/api/categories/", "/api/listings")) {
+            mockMvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, "Bearer not-a-real-token"))
+                    .andExpect(status().isUnauthorized());
+        }
+    }
+
+    @Test
     void preflightIsNotBlocked() throws Exception {
         mockMvc.perform(options("/api/admin/me")
                         .header(HttpHeaders.ORIGIN, ADMIN_ORIGIN)

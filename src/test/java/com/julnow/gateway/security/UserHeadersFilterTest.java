@@ -101,6 +101,27 @@ class UserHeadersFilterTest {
     }
 
     @Test
+    void clientHeadersAreRemovedOnCategories() throws Exception {
+        mockMvc.perform(get("/api/categories").header("X-User-Id", "99").header("X-User-Role", "ADMIN"))
+                .andExpect(status().isOk());
+
+        assertNoUserHeaders();
+    }
+
+    // The token is ignored on a public path, so even a valid one gives no headers
+    @Test
+    void validTokenGivesNoHeadersOnCategories() throws Exception {
+        String token = TestTokens.sign(secret, TestTokens.claims("julnow-auth", "7", "TENANT", Instant.now()).build());
+
+        mockMvc.perform(get("/api/categories")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .header("X-User-Id", "99"))
+                .andExpect(status().isOk());
+
+        assertNoUserHeaders();
+    }
+
+    @Test
     void adminTokenGivesAdminHeaders() throws Exception {
         String token = TestTokens.sign(secret, TestTokens.claims("julnow-auth", "5", "ADMIN", Instant.now())
                 .claim("adminRole", "FINANCE")

@@ -34,7 +34,10 @@ public class SecurityConfig {
             "/api/admin/auth/mfa/resend",
             // Mobile login and sign up
             "/api/auth/login",
-            "/api/auth/register"
+            "/api/auth/register",
+            // Category list, any method on purpose. Writes never go here,
+            // admin writes use /api/admin/categories (token needed)
+            "/api/categories"
     };
 
     private static final RequestMatcher PUBLIC = new OrRequestMatcher(Arrays.stream(PUBLIC_PATHS)
