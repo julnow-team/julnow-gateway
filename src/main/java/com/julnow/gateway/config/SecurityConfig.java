@@ -25,7 +25,7 @@ import com.julnow.gateway.common.RestAuthenticationEntryPoint;
 public class SecurityConfig {
 
     // Open without a token. A token sent here is ignored, so an old token can't block login.
-    // Add new mobile auth paths here (OTP verify, forgot password...)
+    // Add new mobile auth paths here (forgot password...)
     private static final String[] PUBLIC_PATHS = {
             // Spring forwards errors to /error, it must stay open
             "/error",
@@ -37,6 +37,8 @@ public class SecurityConfig {
             // Mobile login and sign up
             "/api/auth/login",
             "/api/auth/register",
+            "/api/auth/otp/verify",
+            "/api/auth/otp/resend",
             // Category list, any method on purpose. Writes never go here,
             // admin writes use /api/admin/categories (token needed)
             "/api/categories"

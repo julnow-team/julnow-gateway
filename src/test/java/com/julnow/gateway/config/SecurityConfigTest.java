@@ -62,9 +62,20 @@ class SecurityConfigTest {
     void expiredTokenIsIgnoredOnMobileLogin() throws Exception {
         String token = token(secret, "julnow-auth", "TENANT", Instant.now().minus(Duration.ofHours(2)));
 
-        mockMvc.perform(post("/api/auth/login").header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
-                .andExpect(status().isServiceUnavailable());
+        for (String path : List.of("/api/auth/login", "/api/auth/register", "/api/auth/otp/verify", "/api/auth/otp/resend")) {
+            mockMvc.perform(post(path).header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                            .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                    .andExpect(status().isServiceUnavailable());
+        }
+    }
+
+    @Test
+    void expiredTokenIs401OnOtherMobileAuthPaths() throws Exception {
+        String token = token(secret, "julnow-auth", "TENANT", Instant.now().minus(Duration.ofHours(2)));
+
+        mockMvc.perform(post("/api/auth/upgrade-to-owner").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
     }
 
     @Test
