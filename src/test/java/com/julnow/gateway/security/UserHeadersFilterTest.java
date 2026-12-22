@@ -94,7 +94,7 @@ class UserHeadersFilterTest {
 
     @Test
     void clientHeadersAreRemovedOnMobilePathWithoutToken() throws Exception {
-        mockMvc.perform(get("/api/listings").header("X-User-Id", "99").header("X-User-Role", "OWNER"))
+        mockMvc.perform(get("/api/bookings").header("X-User-Id", "99").header("X-User-Role", "OWNER"))
                 .andExpect(status().isOk());
 
         assertNoUserHeaders();
@@ -122,6 +122,22 @@ class UserHeadersFilterTest {
     }
 
     @Test
+    void publicListingsGetNoUserHeaders() throws Exception {
+        String token = TestTokens.sign(secret, TestTokens.claims("julnow-auth", "7", "TENANT", Instant.now()).build());
+
+        for (String path : List.of("/api/listings", "/api/listings/12")) {
+            received.set(null);
+            mockMvc.perform(get(path)
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                            .header("X-User-Id", "99")
+                            .header("X-User-Role", "ADMIN"))
+                    .andExpect(status().isOk());
+
+            assertNoUserHeaders();
+        }
+    }
+
+    @Test
     void adminTokenGivesAdminHeaders() throws Exception {
         String token = TestTokens.sign(secret, TestTokens.claims("julnow-auth", "5", "ADMIN", Instant.now())
                 .claim("adminRole", "FINANCE")
@@ -145,7 +161,7 @@ class UserHeadersFilterTest {
     void tenantTokenGivesOnlyIdAndRole() throws Exception {
         String token = TestTokens.sign(secret, TestTokens.claims("julnow-auth", "7", "TENANT", Instant.now()).build());
 
-        mockMvc.perform(get("/api/listings")
+        mockMvc.perform(get("/api/bookings")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .header("X-User-Admin-Role", "SUPER_ADMIN"))
                 .andExpect(status().isOk());

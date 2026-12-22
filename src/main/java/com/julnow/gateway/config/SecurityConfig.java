@@ -1,9 +1,11 @@
 package com.julnow.gateway.config;
 
 import java.util.Arrays;
+import java.util.stream.Stream;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -40,8 +42,18 @@ public class SecurityConfig {
             "/api/categories"
     };
 
-    private static final RequestMatcher PUBLIC = new OrRequestMatcher(Arrays.stream(PUBLIC_PATHS)
-            .map(path -> (RequestMatcher) PathPatternRequestMatcher.withDefaults().matcher(path))
+    // Open for GET only, the same path is used for owner writes.
+    // Numeric id only, so /api/listings/mine never matches
+    private static final String[] PUBLIC_GET_PATHS = {
+            "/api/listings",
+            "/api/listings/{id:\\d+}"
+    };
+
+    private static final RequestMatcher PUBLIC = new OrRequestMatcher(Stream.concat(
+            Arrays.stream(PUBLIC_PATHS)
+                    .map(path -> (RequestMatcher) PathPatternRequestMatcher.withDefaults().matcher(path)),
+            Arrays.stream(PUBLIC_GET_PATHS)
+                    .map(path -> (RequestMatcher) PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, path)))
             .toList());
 
     private final RestAuthenticationEntryPoint authenticationEntryPoint;
