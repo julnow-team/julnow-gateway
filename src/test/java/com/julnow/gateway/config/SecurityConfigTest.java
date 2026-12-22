@@ -1,9 +1,11 @@
 package com.julnow.gateway.config;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -21,6 +23,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import com.julnow.gateway.TestTokens;
 
@@ -138,7 +141,7 @@ class SecurityConfigTest {
 
     @Test
     void mobilePathWithoutTokenPasses() throws Exception {
-        mockMvc.perform(get("/api/listings"))
+        mockMvc.perform(get("/api/bookings"))
                 .andExpect(status().isServiceUnavailable());
     }
 
@@ -146,13 +149,13 @@ class SecurityConfigTest {
     void mobilePathWithValidTokenPasses() throws Exception {
         String token = token(secret, "julnow-auth", "TENANT", Instant.now());
 
-        mockMvc.perform(get("/api/listings").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+        mockMvc.perform(get("/api/bookings").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isServiceUnavailable());
     }
 
     @Test
     void mobilePathWithBadTokenIs401() throws Exception {
-        mockMvc.perform(get("/api/listings").header(HttpHeaders.AUTHORIZATION, "Bearer not-a-real-token"))
+        mockMvc.perform(get("/api/bookings").header(HttpHeaders.AUTHORIZATION, "Bearer not-a-real-token"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
     }
@@ -173,9 +176,41 @@ class SecurityConfigTest {
 
     @Test
     void onlyExactCategoriesPathIsPublic() throws Exception {
-        for (String path : List.of("/api/categories/1", "/api/categories/", "/api/listings")) {
+        for (String path : List.of("/api/categories/1", "/api/categories/", "/api/bookings")) {
             mockMvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, "Bearer not-a-real-token"))
                     .andExpect(status().isUnauthorized());
+        }
+    }
+
+    @Test
+    void guestWithOldTokenCanBrowseListings() throws Exception {
+        String expired = token(secret, "julnow-auth", "TENANT", Instant.now().minus(Duration.ofHours(2)));
+
+        for (String path : List.of("/api/listings", "/api/listings?page=1&q=room", "/api/listings/12")) {
+            for (String token : List.of(expired, "not-a-real-token")) {
+                mockMvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                        .andExpect(status().isServiceUnavailable());
+            }
+        }
+    }
+
+    @Test
+    void otherListingPathsStillCheckTheToken() throws Exception {
+        String expired = token(secret, "julnow-auth", "OWNER", Instant.now().minus(Duration.ofHours(2)));
+
+        for (MockHttpServletRequestBuilder request : List.of(
+                get("/api/listings/mine"),
+                get("/api/listings/abc"),
+                get("/api/listings/"),
+                get("/api/listings/12/anything"),
+                get("/api/admin/listings"),
+                post("/api/listings"),
+                put("/api/listings/12"),
+                delete("/api/listings/12"),
+                post("/api/listings/12/resubmit"))) {
+            mockMvc.perform(request.header(HttpHeaders.AUTHORIZATION, "Bearer " + expired))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
         }
     }
 
