@@ -197,7 +197,8 @@ class SecurityConfigTest {
     void guestWithOldTokenCanBrowseListings() throws Exception {
         String expired = token(secret, "julnow-auth", "TENANT", Instant.now().minus(Duration.ofHours(2)));
 
-        for (String path : List.of("/api/listings", "/api/listings?page=1&q=room", "/api/listings/12")) {
+        for (String path : List.of("/api/listings", "/api/listings?page=1&q=room", "/api/listings/12",
+                "/api/listings/photos/3f0c9a52-7d1e-4b8a-9c36-5e2f81d7a604.jpg")) {
             for (String token : List.of(expired, "not-a-real-token")) {
                 mockMvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                         .andExpect(status().isServiceUnavailable());
@@ -214,6 +215,12 @@ class SecurityConfigTest {
                 get("/api/listings/abc"),
                 get("/api/listings/"),
                 get("/api/listings/12/anything"),
+                get("/api/listings/photos"),
+                get("/api/listings/photos/a/b"),
+                delete("/api/listings/photos/a.jpg"),
+                post("/api/listings/12/photos"),
+                put("/api/listings/12/photos/order"),
+                delete("/api/listings/12/photos/3"),
                 get("/api/admin/listings"),
                 post("/api/listings"),
                 put("/api/listings/12"),

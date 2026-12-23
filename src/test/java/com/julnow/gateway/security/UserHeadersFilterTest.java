@@ -125,7 +125,7 @@ class UserHeadersFilterTest {
     void publicListingsGetNoUserHeaders() throws Exception {
         String token = TestTokens.sign(secret, TestTokens.claims("julnow-auth", "7", "TENANT", Instant.now()).build());
 
-        for (String path : List.of("/api/listings", "/api/listings/12")) {
+        for (String path : List.of("/api/listings", "/api/listings/12", "/api/listings/photos/a.jpg")) {
             received.set(null);
             mockMvc.perform(get(path)
                             .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
