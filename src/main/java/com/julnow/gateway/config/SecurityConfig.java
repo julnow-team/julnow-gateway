@@ -48,7 +48,9 @@ public class SecurityConfig {
     // Numeric id only, so /api/listings/mine never matches
     private static final String[] PUBLIC_GET_PATHS = {
             "/api/listings",
-            "/api/listings/{id:\\d+}"
+            "/api/listings/{id:\\d+}",
+            // Photo files, the image widgets send no token
+            "/api/listings/photos/*"
     };
 
     private static final RequestMatcher PUBLIC = new OrRequestMatcher(Stream.concat(
