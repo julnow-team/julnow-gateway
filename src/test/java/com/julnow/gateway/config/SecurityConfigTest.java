@@ -232,6 +232,25 @@ class SecurityConfigTest {
         }
     }
 
+    // 404 and not 503: there is no route, so the request never leaves the gateway
+    @Test
+    void internalPathsAreNotRouted() throws Exception {
+        String owner = token(secret, "julnow-auth", "OWNER", Instant.now());
+        String admin = token(secret, "julnow-auth", "ADMIN", Instant.now());
+
+        for (MockHttpServletRequestBuilder request : List.of(
+                get("/internal/owners/12/plan"),
+                get("/internal/owners/12/plan").header(HttpHeaders.AUTHORIZATION, "Bearer " + owner),
+                get("/internal/owners/12/plan").header(HttpHeaders.AUTHORIZATION, "Bearer " + admin),
+                get("/internal/owners/12/plan").header("X-Internal-Secret", "any-value"),
+                get("/internal/listings/12"),
+                post("/internal/owners/12/listings/pause"),
+                post("/internal/owners/12/listings/reinstate")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + owner))) {
+            mockMvc.perform(request).andExpect(status().isNotFound());
+        }
+    }
+
     @Test
     void preflightIsNotBlocked() throws Exception {
         mockMvc.perform(options("/api/admin/me")
